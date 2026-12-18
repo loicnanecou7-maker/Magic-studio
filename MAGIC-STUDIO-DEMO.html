@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#07080d" />
+  <title>MAGIC STUDIO — Démo</title>
+  <style>
+    :root {
+      --bg: #07080d; --surface: #12151e; --border: #1e2433;
+      --text: #e7eaf3; --muted: #8b93a7; --primary: #3c8dff;
+      --accent: #8b5cff; --danger: #ff5d73;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    body { display: flex; flex-direction: column; min-height: 100dvh; }
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #0c0e16, var(--bg));
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 9px; border: 1px solid #3c8dff66;
+      background: radial-gradient(circle at 30% 30%, #3c8dff55, transparent 60%), var(--surface);
+      display: grid; place-items: center;
+    }
+    .logo span { width: 12px; height: 12px; border-radius: 50%; background: var(--accent);
+      box-shadow: 0 0 12px #8b5cff; }
+    h1 { font-size: 1rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    h1 small { display: block; font-size: 0.7rem; color: var(--muted); letter-spacing: 0.14em; font-weight: 500; }
+    .status { font-size: 0.75rem; color: var(--muted); text-align: right; max-width: 48vw; }
+    main { flex: 1; display: grid; grid-template-rows: auto 1fr; min-height: 0; }
+    .stage-wrap {
+      position: relative; background: #000; aspect-ratio: 16/9;
+      width: min(100%, 960px); margin: 0 auto; max-height: 52dvh;
+      border-bottom: 1px solid var(--border);
+    }
+    canvas#view { width: 100%; height: 100%; display: block; background: #07080d; }
+    .hud {
+      position: absolute; left: 10px; bottom: 10px; right: 10px;
+      display: flex; justify-content: space-between; pointer-events: none;
+      font-size: 0.7rem; color: #cfd6ea; text-shadow: 0 1px 4px #000;
+    }
+    .panel { padding: 12px 14px 18px; overflow-y: auto; min-height: 0; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    button {
+      appearance: none; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); border-radius: 10px; padding: 10px 14px;
+      font-weight: 600; font-size: 0.85rem; cursor: pointer; min-height: 42px;
+    }
+    button:hover { border-color: #3c8dff88; }
+    button:active { transform: scale(0.98); }
+    button.primary { background: var(--primary); color: #071018; border-color: transparent; }
+    button.accent { background: #8b5cff22; border-color: #8b5cff88; color: #cbb6ff; }
+    button.danger { background: #ff5d7318; border-color: #ff5d7366; color: #ff9aab; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .fx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+    .fx {
+      border: 1px solid var(--border); background: var(--surface);
+      border-radius: 12px; padding: 10px; text-align: left; cursor: pointer;
+    }
+    .fx .name { font-weight: 700; font-size: 0.85rem; }
+    .fx .meta { color: var(--muted); font-size: 0.7rem; margin-top: 4px; }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+    .progress {
+      height: 6px; background: #1a2030; border-radius: 99px; overflow: hidden;
+      margin-top: 8px; display: none;
+    }
+    .progress > i { display: block; height: 100%; width: 0%;
+      background: linear-gradient(90deg, var(--primary), var(--accent)); }
+    .tip { color: var(--muted); font-size: 0.78rem; line-height: 1.45; margin-top: 8px; }
+    .err {
+      display: none; margin: 12px; padding: 12px 14px; border-radius: 10px;
+      border: 1px solid #ff5d7366; background: #ff5d7315; color: #ffb3bf; font-size: 0.85rem;
+    }
+    video#cam { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><span></span></div>
+      <h1>MAGIC STUDIO <small>Démo locale · 3D · VFX</small></h1>
+    </div>
+    <div class="status" id="status">Chargement de Three.js…</div>
+  </header>
+  <div class="err" id="err"></div>
+  <main>
+    <div class="stage-wrap">
+      <canvas id="view" width="1280" height="720"></canvas>
+      <video id="cam" playsinline muted></video>
+      <div class="hud">
+        <div>720p · 30 fps</div>
+        <div id="hud-right">…</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="row">
+        <button class="primary" id="btn-demo" disabled>▶ Démo cinéma</button>
+        <button id="btn-cam" disabled>Caméra</button>
+        <button id="btn-stop" disabled>Stop</button>
+        <button class="accent" id="btn-export" disabled>Exporter vidéo</button>
+        <button class="danger" id="btn-clear" disabled>Effacer FX</button>
+      </div>
+      <div class="progress" id="progress"><i></i></div>
+      <p class="tip">
+        1) Cliquez <b>Démo cinéma</b> — 2) testez les effets — 3) <b>Exporter vidéo</b>.
+        Fichier unique, gratuit, tout reste dans votre navigateur.
+      </p>
+      <h2 style="font-size:0.8rem;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted);margin:14px 0 8px">Effets</h2>
+      <div class="fx-grid" id="fx-grid"></div>
+    </div>
+  </main>
+
+  <!-- Three.js global (fonctionne en ouvrant le fichier directement) -->
+  <script src="./three.min.js"></script>
+  <script>
+(function () {
+  "use strict";
+
+  function showErr(msg) {
+    var el = document.getElementById("err");
+    el.style.display = "block";
+    el.textContent = msg;
+    document.getElementById("status").textContent = "Erreur";
+  }
+
+  if (typeof THREE === "undefined") {
+    showErr("Impossible de charger Three.js (réseau bloqué ?). Ouvrez ce fichier avec une connexion Internet la première fois.");
+    return;
+  }
+
+  var canvas = document.getElementById("view");
+  var ctx = canvas.getContext("2d", { alpha: false });
+  var statusEl = document.getElementById("status");
+  var hudRight = document.getElementById("hud-right");
+  var progressEl = document.getElementById("progress");
+  var progressBar = progressEl.querySelector("i");
+  var camVideo = document.getElementById("cam");
+  var W = 1280, H = 720;
+  canvas.width = W; canvas.height = H;
+
+  function setStatus(t) { statusEl.textContent = t; }
+  function setHud(t) { hudRight.textContent = t; }
+
+  // ——— WebGL layer ———
+  var glCanvas = document.createElement("canvas");
+  glCanvas.width = W; glCanvas.height = H;
+  var renderer = new THREE.WebGLRenderer({
+    canvas: glCanvas, alpha: true, antialias: true,
+    preserveDrawingBuffer: true, premultipliedAlpha: false, powerPreference: "high-performance"
+  });
+  renderer.setClearColor(0x000000, 0);
+  renderer.setSize(W, H, false);
+  if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  if (THREE.ACESFilmicToneMapping) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+  }
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(40, W / H, 0.1, 40);
+  camera.position.set(0, 0.2, 6);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+  var sun = new THREE.DirectionalLight(0xffffff, 1.25);
+  sun.position.set(1.5, 2.2, 3);
+  scene.add(sun);
+  var rim = new THREE.PointLight(0x8b5cff, 1.2, 12);
+  rim.position.set(-2, 1, 3);
+  scene.add(rim);
+
+  function makeDragon() {
+    var g = new THREE.Group();
+    var mat = new THREE.MeshStandardMaterial({
+      color: 0x9b7dff, metalness: 0.35, roughness: 0.35,
+      emissive: 0x2a1550, emissiveIntensity: 0.25
+    });
+    var belly = new THREE.MeshStandardMaterial({ color: 0xd8c6ff, metalness: 0.1, roughness: 0.55 });
+    var body = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 1.1, 6, 12), mat);
+    body.rotation.z = Math.PI / 2;
+    g.add(body);
+    var chest = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), belly);
+    chest.position.set(0.55, -0.05, 0);
+    g.add(chest);
+    var head = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.55, 10), mat);
+    head.rotation.z = -Math.PI / 2;
+    head.position.set(1.05, 0.08, 0);
+    g.add(head);
+    var jaw = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.2), belly);
+    jaw.position.set(1.15, -0.12, 0);
+    g.add(jaw);
+    [-1, 1].forEach(function (s) {
+      var wing = new THREE.Mesh(
+        new THREE.ConeGeometry(0.55, 1.1, 4),
+        new THREE.MeshStandardMaterial({ color: 0x6a4fd6, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+      );
+      wing.position.set(0.1, 0.25, s * 0.55);
+      wing.rotation.set(s * 0.6, 0.2, s * 0.9);
+      wing.name = "wing";
+      g.add(wing);
+    });
+    var tail = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.9, 8), mat);
+    tail.rotation.z = Math.PI / 2;
+    tail.position.set(-0.95, -0.05, 0);
+    g.add(tail);
+    var eyeMat = new THREE.MeshBasicMaterial({ color: 0x3c8dff });
+    [-1, 1].forEach(function (s) {
+      var eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+      eye.position.set(1.12, 0.12, s * 0.12);
+      g.add(eye);
+    });
+    g.scale.setScalar(0.95);
+    g.position.set(0.6, -0.15, 0);
+    return g;
+  }
+  var dragon = makeDragon();
+  scene.add(dragon);
+
+  var EFFECTS = [
+    { id: "fire", name: "Feu", color: "#ff6a2a", cat: "élément" },
+    { id: "portal", name: "Portail", color: "#8b5cff", cat: "cinéma" },
+    { id: "lightning", name: "Éclair", color: "#d7f4ff", cat: "élément" },
+    { id: "shockwave", name: "Onde", color: "#9ec5ff", cat: "élément" },
+    { id: "energy", name: "Énergie", color: "#3c8dff", cat: "élément" },
+    { id: "rays", name: "Rayons", color: "#ffd36a", cat: "cinéma" },
+    { id: "aura", name: "Aura", color: "#5ce1ff", cat: "cinéma" },
+    { id: "smoke", name: "Fumée", color: "#b7becc", cat: "élément" },
+    { id: "stars", name: "Étoiles", color: "#e7eaf3", cat: "cinéma" },
+    { id: "magic", name: "Cercle magique", color: "#c9a6ff", cat: "cinéma" }
+  ];
+
+  function hash(n) {
+    var x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  function makePoints(count, color, size) {
+    size = size || 0.06;
+    var positions = new Float32Array(count * 3);
+    var colors = new Float32Array(count * 3);
+    var seeds = new Float32Array(count);
+    var c = new THREE.Color(color);
+    for (var i = 0; i < count; i++) {
+      seeds[i] = hash(i + 1.7);
+      positions[i * 3] = (hash(i * 3.1) - 0.5) * 2;
+      positions[i * 3 + 1] = (hash(i * 5.7) - 0.5) * 2;
+      positions[i * 3 + 2] = (hash(i * 9.3) - 0.5) * 2;
+      colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    var mat = new THREE.PointsMaterial({
+      size: size, vertexColors: true, transparent: true, opacity: 0.9,
+      blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+    });
+    var pts = new THREE.Points(geo, mat);
+    pts.userData.seeds = seeds;
+    pts.userData.count = count;
+    return pts;
+  }
+
+  function buildVolume(id, color) {
+    var group = new THREE.Group();
+    group.userData.kind = id;
+    if (id === "fire") {
+      group.add(makePoints(900, color, 0.08));
+    } else if (id === "portal") {
+      group.add(new THREE.Mesh(
+        new THREE.TorusGeometry(0.9, 0.06, 12, 48),
+        new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending })
+      ));
+      group.add(new THREE.Mesh(
+        new THREE.CircleGeometry(0.75, 32),
+        new THREE.MeshBasicMaterial({ color: 0x12061f, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+      ));
+      group.add(makePoints(500, color, 0.05));
+    } else if (id === "lightning") {
+      var pts = [];
+      var x = 0, y = 1.2, z = 0;
+      for (var i = 0; i < 18; i++) {
+        pts.push(new THREE.Vector3(x, y, z));
+        x += (hash(i * 2.2) - 0.5) * 0.35;
+        y -= 0.14;
+        z += (hash(i * 4.1) - 0.5) * 0.2;
+      }
+      group.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: color, transparent: true, opacity: 0.95 })
+      ));
+      group.add(makePoints(120, "#ffffff", 0.04));
+    } else if (id === "shockwave") {
+      var ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.2, 0.35, 48),
+        new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      group.add(ring);
+    } else if (id === "energy") {
+      group.add(makePoints(600, color, 0.06));
+      group.add(new THREE.Mesh(
+        new THREE.SphereGeometry(0.25, 16, 16),
+        new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending })
+      ));
+    } else if (id === "rays") {
+      for (var r = 0; r < 12; r++) {
+        var beam = new THREE.Mesh(
+          new THREE.ConeGeometry(0.05, 2.4, 6, 1, true),
+          new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+        );
+        beam.position.y = 1.0;
+        beam.rotation.z = (r / 12) * Math.PI * 2;
+        group.add(beam);
+      }
+    } else if (id === "aura") {
+      group.add(makePoints(400, color, 0.05));
+    } else if (id === "smoke") {
+      group.add(makePoints(350, color, 0.14));
+    } else if (id === "stars") {
+      group.add(makePoints(700, color, 0.035));
+    } else if (id === "magic") {
+      var m1 = new THREE.Mesh(
+        new THREE.TorusGeometry(1.0, 0.03, 8, 64),
+        new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending })
+      );
+      m1.rotation.x = Math.PI / 2;
+      group.add(m1);
+      var m2 = m1.clone();
+      m2.scale.setScalar(0.7);
+      group.add(m2);
+      group.add(makePoints(280, color, 0.04));
+    } else {
+      group.add(makePoints(400, color, 0.06));
+    }
+    return group;
+  }
+
+  function animateVolume(group, t) {
+    var kind = group.userData.kind;
+    group.traverse(function (obj) {
+      if (!obj.isPoints) return;
+      var pos = obj.geometry.attributes.position;
+      var seeds = obj.userData.seeds;
+      var n = obj.userData.count;
+      for (var i = 0; i < n; i++) {
+        var s = seeds[i];
+        if (kind === "fire" || kind === "smoke") {
+          var life = (t * (0.4 + s) + s) % 1;
+          pos.setXYZ(i, (hash(i * 1.3) - 0.5) * 1.2, -0.4 + life * 2.2, (hash(i * 2.1) - 0.5) * 1.2);
+        } else if (kind === "energy" || kind === "aura") {
+          var a = t * (1.2 + s) + s * Math.PI * 2;
+          var rr = 0.4 + s * 0.9;
+          pos.setXYZ(i, Math.cos(a) * rr, Math.sin(a * 1.3) * 0.35, Math.sin(a) * rr);
+        } else if (kind === "stars") {
+          pos.setXYZ(i, (hash(i) - 0.5) * 4, (hash(i + 2) - 0.5) * 2.5, (hash(i + 4) - 0.5) * 2 - 1);
+        } else if (kind === "portal") {
+          var ap = t * 1.5 + s * Math.PI * 2;
+          var rp = 0.5 + s * 0.55;
+          pos.setXYZ(i, Math.cos(ap) * rp, Math.sin(ap) * rp, Math.sin(t + s) * 0.15);
+        } else {
+          var aa = t * 0.8 + s * 6.28;
+          pos.setXYZ(i, Math.cos(aa) * (0.3 + s), Math.sin(t + s) * 0.5, Math.sin(aa) * (0.3 + s));
+        }
+      }
+      pos.needsUpdate = true;
+    });
+    if (kind === "shockwave") {
+      var sc = 0.5 + (t % 1.6) * 2.2;
+      group.scale.setScalar(sc);
+      group.traverse(function (o) {
+        if (o.material && o.material.opacity !== undefined)
+          o.material.opacity = Math.max(0, 0.9 - (t % 1.6) / 1.6);
+      });
+    }
+    if (kind === "portal" || kind === "magic") group.rotation.z = t * 0.8;
+    if (kind === "rays") group.rotation.y = t * 0.5;
+  }
+
+  var activeFx = [];
+  var camStream = null;
+  var mode = "idle";
+  var demoT0 = 0;
+  var demoScript = [];
+  var time = 0;
+  var lastNow = 0;
+
+  function spawnFx(id, nx, ny, duration) {
+    nx = nx == null ? 0.5 : nx;
+    ny = ny == null ? 0.55 : ny;
+    duration = duration == null ? 2.5 : duration;
+    var def = EFFECTS.find(function (e) { return e.id === id; }) || EFFECTS[0];
+    var group = buildVolume(def.id, def.color);
+    group.position.set((nx - 0.5) * 4.5, (0.5 - ny) * 2.5, 0.2);
+    group.userData.born = time;
+    group.userData.duration = duration;
+    scene.add(group);
+    activeFx.push(group);
+    setStatus("Effet « " + def.name + " »");
+  }
+
+  function clearFx() {
+    activeFx.forEach(function (g) {
+      scene.remove(g);
+      g.traverse(function (o) {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) {
+          if (Array.isArray(o.material)) o.material.forEach(function (m) { m.dispose(); });
+          else o.material.dispose();
+        }
+      });
+    });
+    activeFx.length = 0;
+    setStatus("Effets effacés");
+  }
+
+  function paintBackground(t) {
+    var g = ctx.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, "#0a0614");
+    g.addColorStop(0.45, "#1a0a2e");
+    g.addColorStop(1, "#07080d");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    var vg = ctx.createRadialGradient(W * 0.5, H * 0.4, 40, W * 0.5, H * 0.5, W * 0.7);
+    vg.addColorStop(0, "rgba(60,141,255,0.08)");
+    vg.addColorStop(1, "rgba(0,0,0,0.55)");
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.globalAlpha = 0.12 + 0.05 * Math.sin(t * 0.7);
+    ctx.strokeStyle = "#8b5cff";
+    ctx.lineWidth = 2;
+    for (var i = 0; i < 5; i++) {
+      var x = ((t * 40 + i * 260) % (W + 200)) - 100;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + 120, H);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFrame(dt) {
+    time += dt;
+    if (mode === "demo") {
+      var elapsed = time - demoT0;
+      while (demoScript.length && demoScript[0].at <= elapsed) {
+        var ev = demoScript.shift();
+        spawnFx(ev.id, ev.x, ev.y, ev.dur);
+      }
+      if (elapsed > 10) {
+        mode = "idle";
+        setHud("Démo terminée");
+        setStatus("Démo cinéma terminée — exportez ou relancez");
+      } else {
+        setHud("Démo " + elapsed.toFixed(1) + "s / 10s");
+      }
+    }
+
+    dragon.rotation.y = Math.sin(time * 0.6) * 0.35;
+    dragon.position.y = -0.15 + Math.sin(time * 1.4) * 0.08;
+    dragon.traverse(function (o) {
+      if (o.name === "wing")
+        o.rotation.z = (o.position.z > 0 ? 1 : -1) * (0.7 + Math.sin(time * 4) * 0.25);
+    });
+
+    for (var i = activeFx.length - 1; i >= 0; i--) {
+      var g = activeFx[i];
+      var age = time - g.userData.born;
+      animateVolume(g, time);
+      if (age > g.userData.duration) {
+        scene.remove(g);
+        activeFx.splice(i, 1);
+      }
+    }
+
+    if (mode === "cam" && camVideo.readyState >= 2) {
+      ctx.drawImage(camVideo, 0, 0, W, H);
+      ctx.fillStyle = "rgba(7,8,13,0.25)";
+      ctx.fillRect(0, 0, W, H);
+    } else {
+      paintBackground(time);
+    }
+
+    renderer.render(scene, camera);
+    ctx.drawImage(glCanvas, 0, 0, W, H);
+
+    if (mode === "demo") {
+      ctx.save();
+      ctx.font = "600 28px system-ui";
+      ctx.fillStyle = "rgba(231,234,243,0.9)";
+      ctx.fillText("MAGIC STUDIO", 40, 56);
+      ctx.font = "14px system-ui";
+      ctx.fillStyle = "rgba(139,147,167,0.95)";
+      ctx.fillText("Démo cinéma · VFX 3D procédural · gratuit", 40, 82);
+      ctx.restore();
+    }
+  }
+
+  function loop(now) {
+    if (!lastNow) lastNow = now;
+    var dt = Math.min(0.05, (now - lastNow) / 1000);
+    lastNow = now;
+    drawFrame(dt);
+    requestAnimationFrame(loop);
+  }
+
+  // UI
+  var grid = document.getElementById("fx-grid");
+  EFFECTS.forEach(function (fx) {
+    var b = document.createElement("button");
+    b.className = "fx";
+    b.innerHTML = '<div class="name"><span class="dot" style="background:' + fx.color + '"></span>' + fx.name +
+      '</div><div class="meta">' + fx.cat + "</div>";
+    b.onclick = function () {
+      spawnFx(fx.id, 0.35 + Math.random() * 0.3, 0.45 + Math.random() * 0.2,
+        (fx.id === "lightning" || fx.id === "shockwave") ? 1.2 : 3);
+    };
+    grid.appendChild(b);
+  });
+
+  function enableUi() {
+    ["btn-demo", "btn-cam", "btn-stop", "btn-export", "btn-clear"].forEach(function (id) {
+      document.getElementById(id).disabled = false;
+    });
+  }
+
+  document.getElementById("btn-demo").onclick = function () {
+    clearFx();
+    mode = "demo";
+    demoT0 = time;
+    demoScript = [
+      { at: 0.6, id: "portal", x: 0.32, y: 0.48, dur: 3.2 },
+      { at: 1.8, id: "fire", x: 0.62, y: 0.62, dur: 3.0 },
+      { at: 3.2, id: "energy", x: 0.5, y: 0.5, dur: 2.5 },
+      { at: 4.2, id: "shockwave", x: 0.5, y: 0.55, dur: 1.4 },
+      { at: 5.0, id: "lightning", x: 0.48, y: 0.3, dur: 1.0 },
+      { at: 5.6, id: "rays", x: 0.5, y: 0.4, dur: 2.5 },
+      { at: 6.8, id: "magic", x: 0.55, y: 0.55, dur: 2.8 },
+      { at: 7.5, id: "stars", x: 0.5, y: 0.4, dur: 2.5 }
+    ];
+    setStatus("Démo cinéma en cours…");
+  };
+
+  document.getElementById("btn-clear").onclick = function () { clearFx(); };
+  document.getElementById("btn-stop").onclick = function () {
+    mode = "idle";
+    if (camStream) {
+      camStream.getTracks().forEach(function (t) { t.stop(); });
+      camStream = null;
+      camVideo.srcObject = null;
+    }
+    setStatus("Arrêté");
+    setHud("Prêt");
+  };
+
+  document.getElementById("btn-cam").onclick = function () {
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    }).then(function (stream) {
+      if (camStream) camStream.getTracks().forEach(function (t) { t.stop(); });
+      camStream = stream;
+      camVideo.srcObject = stream;
+      return camVideo.play();
+    }).then(function () {
+      mode = "cam";
+      setStatus("Caméra active — tapez un effet");
+      setHud("Caméra");
+    }).catch(function (err) {
+      setStatus("Caméra refusée : " + (err && err.message ? err.message : "erreur"));
+    });
+  };
+
+  document.getElementById("btn-export").onclick = async function () {
+    var btn = document.getElementById("btn-export");
+    btn.disabled = true;
+    progressEl.style.display = "block";
+    progressBar.style.width = "0%";
+    setStatus("Export en cours…");
+
+    clearFx();
+    var exportDuration = 6;
+    var fps = 30;
+    var frames = exportDuration * fps;
+    var stream = canvas.captureStream(0);
+    var track = stream.getVideoTracks()[0];
+    var mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+      ? "video/webm;codecs=vp9"
+      : MediaRecorder.isTypeSupported("video/webm")
+        ? "video/webm"
+        : "video/mp4";
+    var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8000000 });
+    var chunks = [];
+    rec.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
+    var stopped = new Promise(function (resolve) { rec.onstop = resolve; });
+    rec.start(100);
+
+    mode = "demo";
+    demoT0 = time;
+    demoScript = [
+      { at: 0.3, id: "portal", x: 0.32, y: 0.48, dur: 3 },
+      { at: 1.2, id: "fire", x: 0.62, y: 0.62, dur: 2.5 },
+      { at: 2.5, id: "shockwave", x: 0.5, y: 0.55, dur: 1.3 },
+      { at: 3.2, id: "lightning", x: 0.48, y: 0.3, dur: 1 },
+      { at: 3.8, id: "rays", x: 0.5, y: 0.4, dur: 2 },
+      { at: 4.5, id: "magic", x: 0.55, y: 0.55, dur: 1.5 }
+    ];
+    var t0 = time;
+
+    for (var i = 0; i < frames; i++) {
+      time = t0 + i / fps;
+      drawFrame(1 / fps);
+      if (typeof track.requestFrame === "function") track.requestFrame();
+      progressBar.style.width = (((i + 1) / frames) * 100) + "%";
+      await new Promise(function (r) { setTimeout(r, 1000 / fps); });
+    }
+
+    mode = "idle";
+    rec.stop();
+    await stopped;
+    stream.getTracks().forEach(function (t) { t.stop(); });
+    var blob = new Blob(chunks, { type: mime });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "magic-studio-demo." + (mime.indexOf("mp4") >= 0 ? "mp4" : "webm");
+    a.click();
+    URL.revokeObjectURL(a.href);
+    progressEl.style.display = "none";
+    btn.disabled = false;
+    setStatus("Export terminé (" + (blob.size / 1024 / 1024).toFixed(1) + " Mo)");
+    setHud("Export OK");
+  };
+
+  enableUi();
+  setStatus("Prêt — lancez la Démo cinéma");
+  setHud("Prêt");
+  requestAnimationFrame(loop);
+})();
+  </script>
+</body>
+</html>
